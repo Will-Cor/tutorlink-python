@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Account Pending Approval — TutorLink{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto mt-12 bg-white p-8 rounded-2xl shadow-sm border border-amber-200 text-center">
+    <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto text-xl font-bold">!</div>
+    <h1 class="mt-4 text-xl font-bold text-slate-900">
+        {% if current_user.status == 'rejected' %}
+            Tutor Application Rejected
+        {% else %}
+            Tutor Account Awaiting Admin Approval
+        {% endif %}
+    </h1>
+    <p class="mt-2 text-sm text-slate-600">
+        {% if current_user.status == 'rejected' %}
+            Your tutor registration was not approved by the administrator. Please contact the system administrator for assistance.
+        {% else %}
+            An administrator must approve your tutor account before you can create courses, upload lessons, or manage enrollments.
+        {% endif %}
+    </p>
+    <a href="{{ url_for('courses.index') }}" class="inline-block mt-6 text-sm font-semibold text-indigo-600 hover:underline">
+        Browse Course Catalog
+    </a>
+</div>
+{% endblock %}

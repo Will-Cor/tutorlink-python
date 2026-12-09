@@ -1,0 +1,906 @@
+{% extends "base.html" %}
+{% block title %}{{ course.title }} — TutorLink Classroom{% endblock %}
+
+{% block breadcrumb %}
+    <div class="hidden sm:flex items-center gap-2 text-sm text-slate-500 min-w-0">
+        <span>&rsaquo;</span>
+        <span class="font-semibold text-slate-800 truncate max-w-[260px]">{{ course.title }}</span>
+    </div>
+{% endblock %}
+
+{% block subnav %}
+    {% if is_authorized %}
+    <div class="bg-white border-b border-slate-200 px-4 sm:px-6">
+        <div class="max-w-5xl mx-auto flex items-center justify-center sm:justify-start gap-1">
+            <button type="button" data-tab-btn="stream" onclick="switchClassroomTab('stream')"
+                    class="classroom-tab px-5 py-3 text-sm font-bold border-b-[3px] border-[#0f766e] text-[#0f766e] transition">
+                Stream
+            </button>
+            <button type="button" data-tab-btn="classwork" onclick="switchClassroomTab('classwork')"
+                    class="classroom-tab px-5 py-3 text-sm font-bold border-b-[3px] border-transparent text-slate-600 hover:bg-teal-50/50 hover:text-slate-800 transition">
+                Classwork
+                <span class="ml-1 text-xs bg-teal-50 text-[#0f766e] px-2 py-0.5 rounded-full">{{ (course.lessons|length) + (course.quizzes|length) }}</span>
+            </button>
+            <button type="button" data-tab-btn="people" onclick="switchClassroomTab('people')"
+                    class="classroom-tab px-5 py-3 text-sm font-bold border-b-[3px] border-transparent text-slate-600 hover:bg-teal-50/50 hover:text-slate-800 transition inline-flex items-center gap-1.5">
+                People &amp; Progress
+                {% if is_owner_or_admin and pending_enrollments %}
+                    <span class="text-[11px] bg-amber-600 text-white px-1.5 py-0.2 rounded-full font-bold">{{ pending_enrollments|length }}</span>
+                {% endif %}
+            </button>
+        </div>
+    </div>
+    {% endif %}
+{% endblock %}
+
+{% block main_class %}max-w-5xl w-full mx-auto px-4 sm:px-6 {{ 'pt-14 pb-8' if is_authorized else 'py-8' }} flex-1{% endblock %}
+
+{% block content %}
+{% set banner_themes = [
+    'from-[#0f766e] to-[#115e59]',
+    'from-[#1e40af] to-[#1e3a8a]',
+    'from-[#6d28d9] to-[#4c1d95]',
+    'from-[#b45309] to-[#78350f]',
+    'from-[#047857] to-[#064e3b]',
+    'from-[#be123c] to-[#881337]'
+] %}
+{% set dot_colors = [
+    'bg-[#0f766e]',
+    'bg-[#1e40af]',
+    'bg-[#6d28d9]',
+    'bg-[#b45309]',
+    'bg-[#047857]',
+    'bg-[#be123c]'
+] %}
+{% set theme_idx = course.id % 6 %}
+
+<!-- ================= TAB 1: STREAM ================= -->
+<div id="tab-panel-stream" class="classroom-panel space-y-6">
+    <!-- Hero Classroom Banner -->
+    <div class="rounded-2xl overflow-hidden g-card">
+        <div class="relative min-h-[200px] bg-gradient-to-r {{ banner_themes[theme_idx] }} p-6 sm:p-8 text-white flex flex-col justify-between overflow-hidden">
+            <svg class="absolute right-0 bottom-0 h-52 w-80 opacity-15 pointer-events-none" viewBox="0 0 320 200" fill="none">
+                <circle cx="265" cy="155" r="110" fill="white"/>
+                <circle cx="185" cy="180" r="80" fill="white"/>
+                <rect x="210" y="30" width="75" height="95" rx="12" transform="rotate(-12 210 30)" fill="white"/>
+            </svg>
+
+            <div class="relative z-10 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="inline-block text-xs font-bold bg-white/20 px-3 py-1 rounded-full">
+                        {{ course.category.name }}
+                    </span>
+                    {% if course.class_code %}
+                        <span class="inline-block text-xs font-mono font-bold bg-black/25 px-3 py-1 rounded-full">
+                            Code: {{ course.class_code }}
+                        </span>
+                    {% endif %}
+                </div>
+
+                <button type="button" onclick="document.getElementById('class-info-drawer').classList.toggle('hidden')"
+                        title="Class details & settings"
+                        class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="relative z-10 mt-8">
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">{{ course.title }}</h1>
+                <p class="mt-1 text-sm text-white/90 font-medium">Instructor: {{ course.tutor.name }}</p>
+            </div>
+        </div>
+
+        <!-- Expandable Class Details / Tutor Edit Panel -->
+        <div id="class-info-drawer" class="{{ 'hidden' if is_authorized else '' }} p-5 bg-white border-t border-slate-200">
+            <p class="text-sm text-slate-700">{{ course.description }}</p>
+
+            {% if is_owner_or_admin %}
+                <div class="mt-4 pt-4 border-t border-slate-200">
+                    <p class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Edit Class Settings</p>
+                    <form method="POST" action="{{ url_for('courses.update', course_id=course.id) }}" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="text" name="title" value="{{ course.title }}" required class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                        <select name="category_id" required class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                            {% for cat in categories %}
+                                <option value="{{ cat.id }}" {{ 'selected' if course.category_id == cat.id }}>{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <textarea name="description" rows="2" required class="md:col-span-2 border border-slate-300 rounded-lg px-3 py-2 text-sm">{{ course.description }}</textarea>
+                        <div class="md:col-span-2 flex items-center justify-between">
+                            <button class="bg-[#0f766e] hover:bg-[#115e59] text-white px-4 py-2 rounded-lg text-xs font-semibold">Save Changes</button>
+                        </div>
+                    </form>
+                    <form method="POST" action="{{ url_for('courses.delete', course_id=course.id) }}" class="mt-3"
+                          onsubmit="return confirm('Delete this entire class and all its lessons and quizzes?')">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button class="text-xs font-semibold text-rose-600 hover:underline">Delete Entire Class</button>
+                    </form>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if not is_authorized %}
+        <!-- Unenrolled Student Gate Card -->
+        <div class="g-card p-8 text-center">
+            <div class="w-12 h-12 rounded-full bg-teal-50 text-[#0f766e] flex items-center justify-center mx-auto mb-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                </svg>
+            </div>
+            <h2 class="text-lg font-bold text-slate-800">Join this class to view Stream, Classwork &amp; People</h2>
+            <p class="text-sm text-slate-600 mt-1 max-w-md mx-auto">
+                Request enrollment below. Once <strong>{{ course.tutor.name }}</strong> approves your request, all lessons, files, meeting links, and quizzes will unlock.
+            </p>
+
+            {% if current_user.role == 'student' %}
+                <div class="mt-5">
+                    {% if not enrollment or enrollment.status == 'rejected' %}
+                        <form method="POST" action="{{ url_for('enrollments.request_enrollment', course_id=course.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <button class="bg-[#0f766e] hover:bg-[#115e59] text-white px-6 py-2.5 rounded-full font-semibold text-sm shadow-sm transition">
+                                {{ 'Re-Request to Join Class' if enrollment and enrollment.status == 'rejected' else 'Join Class (Request Enrollment)' }}
+                            </button>
+                        </form>
+                    {% elif enrollment.status == 'pending' %}
+                        <span class="inline-flex items-center gap-2 bg-amber-50 text-amber-800 border border-amber-200 px-5 py-2 rounded-full text-sm font-semibold">
+                            Enrollment Request Pending Tutor Approval
+                        </span>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+    {% else %}
+        <!-- Stream Two-Column Body -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left Classroom Sidebar -->
+            <div class="lg:col-span-4 space-y-4">
+                {% if is_owner_or_admin %}
+                    <!-- Teacher Student Progress Summary Box -->
+                    <div class="g-card p-5 border-l-4 border-l-[#0f766e]">
+                        <div class="flex items-center justify-between mb-2">
+                            <h2 class="text-sm font-extrabold text-slate-800">Student Progress Overview</h2>
+                            <span class="text-base font-extrabold text-[#0f766e]">{{ class_avg_progress }}%</span>
+                        </div>
+                        <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+                            <div class="bg-[#0f766e] h-2.5 rounded-full transition-all" style="width: {{ class_avg_progress }}%"></div>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-2">
+                            Average lesson completion across <strong>{{ student_progress_list|length }}</strong> approved student(s).
+                        </p>
+                        <button type="button" onclick="switchClassroomTab('people')"
+                                class="mt-3 w-full text-center bg-teal-50 hover:bg-teal-100 text-[#0f766e] font-bold text-xs py-2 rounded-lg border border-teal-200 transition">
+                            View Individual Student Progress &rarr;
+                        </button>
+                    </div>
+                {% endif %}
+
+                {% if current_user.role == 'student' %}
+                    <div class="g-card p-5">
+                        <div class="flex items-center justify-between mb-2">
+                            <h2 class="text-sm font-extrabold text-slate-800">Your Progress</h2>
+                            <span class="text-base font-extrabold text-[#0f766e]">{{ progress }}%</span>
+                        </div>
+                        <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+                            <div class="bg-[#0f766e] h-2.5 rounded-full transition-all" style="width: {{ progress }}%"></div>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-2">
+                            {{ completed_lesson_ids|length }} of {{ course.lessons|length }} lesson(s) completed
+                        </p>
+                    </div>
+                {% endif %}
+
+                <!-- Upcoming / Quick Classwork Box -->
+                <div class="g-card p-5">
+                    <h2 class="text-sm font-extrabold text-slate-800 mb-3">Upcoming &amp; Classwork</h2>
+                    {% if course.quizzes or course.lessons %}
+                        <ul class="space-y-2.5 text-xs">
+                            {% for q in course.quizzes[:3] %}
+                                <li class="flex items-start justify-between gap-2 text-slate-700">
+                                    <span class="font-semibold text-[#0f766e]">Quiz: {{ q.title }}</span>
+                                    <span class="text-slate-400 shrink-0">{{ q.questions|length }} items</span>
+                                </li>
+                            {% endfor %}
+                            {% for l in course.lessons[:3] %}
+                                <li class="flex items-start justify-between gap-2 text-slate-700">
+                                    <span class="truncate">{{ l.title }}</span>
+                                    {% if l.id in completed_lesson_ids %}
+                                        <span class="text-emerald-700 font-bold shrink-0">Done ✓</span>
+                                    {% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                        <button type="button" onclick="switchClassroomTab('classwork')"
+                                class="mt-4 w-full text-right text-xs font-bold text-[#0f766e] hover:underline">
+                            View all in Classwork &rarr;
+                        </button>
+                    {% else %}
+                        <p class="text-xs text-slate-500">Woohoo, no work due soon!</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Right Stream Feed (Announcements) -->
+            <div class="lg:col-span-8 space-y-5">
+                {% if is_owner_or_admin %}
+                    <!-- "Announce something to your class" Box -->
+                    <div class="g-card p-5">
+                        <button type="button" id="announce-trigger"
+                                onclick="this.classList.add('hidden'); document.getElementById('announce-composer').classList.remove('hidden');"
+                                class="w-full flex items-center gap-3.5 text-left group">
+                            <div class="w-11 h-11 rounded-full {{ dot_colors[theme_idx] }} text-white font-bold text-base flex items-center justify-center shrink-0">
+                                {{ current_user.name[0]|upper }}
+                            </div>
+                            <span class="text-sm font-medium text-slate-500 group-hover:text-slate-800 transition">
+                                Announce something important to your class...
+                            </span>
+                        </button>
+
+                        <form id="announce-composer" method="POST" action="{{ url_for('announcements.create', course_id=course.id) }}" class="hidden space-y-3">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <p class="text-xs font-extrabold uppercase tracking-wider text-[#0f766e]">New Class Announcement</p>
+                            <input type="text" name="title" required placeholder="Announcement Headline"
+                                   class="w-full border border-slate-300 rounded-xl px-4 py-2.5 text-base font-semibold focus:outline-none focus:border-[#0f766e]">
+                            <textarea name="body" rows="4" required placeholder="Share instructions, live Google Meet schedules, or reminders..."
+                                      class="w-full border border-slate-300 rounded-xl px-4 py-2.5 text-base focus:outline-none focus:border-[#0f766e]"></textarea>
+                            <div class="flex items-center justify-end gap-2">
+                                <button type="button"
+                                        onclick="document.getElementById('announce-composer').classList.add('hidden'); document.getElementById('announce-trigger').classList.remove('hidden');"
+                                        class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">
+                                    Cancel
+                                </button>
+                                <button class="bg-[#0f766e] hover:bg-[#115e59] text-white px-6 py-2.5 rounded-xl text-sm font-bold shadow-xs">
+                                    Post Announcement
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                {% endif %}
+
+                <!-- BIGGER, HIGH-CONTRAST ANNOUNCEMENT CARDS -->
+                {% for ann in course.announcements %}
+                    <article class="rounded-2xl overflow-hidden border-2 border-teal-200 bg-white shadow-md">
+                        <div class="bg-gradient-to-r from-[#0f766e] via-[#0d9488] to-[#115e59] px-6 py-4 text-white flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-3.5 min-w-0">
+                                <div class="w-11 h-11 rounded-full bg-white/20 text-white font-extrabold text-base flex items-center justify-center shrink-0">
+                                    {{ ann.tutor.name[0]|upper }}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-[11px] font-extrabold uppercase tracking-wider bg-amber-400 text-slate-900 px-2.5 py-0.5 rounded-full">
+                                            Announcement
+                                        </span>
+                                        <span class="text-xs text-teal-100">{{ ann.created_at.strftime('%b %d, %Y at %H:%M') }}</span>
+                                    </div>
+                                    <p class="text-sm font-bold text-white mt-0.5 truncate">{{ ann.tutor.name }}</p>
+                                </div>
+                            </div>
+                            {% if is_owner_or_admin %}
+                                <form method="POST" action="{{ url_for('announcements.delete', announcement_id=ann.id) }}"
+                                      onsubmit="return confirm('Delete this announcement?')">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button class="text-xs font-semibold bg-white/15 hover:bg-rose-600 text-white px-3 py-1.5 rounded-lg transition">Delete</button>
+                                </form>
+                            {% endif %}
+                        </div>
+
+                        <div class="p-6 sm:p-7 bg-gradient-to-b from-teal-50/40 to-white">
+                            <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug">{{ ann.title }}</h3>
+                            <p class="text-base sm:text-lg text-slate-700 mt-3 whitespace-pre-line leading-relaxed">{{ ann.body }}</p>
+                        </div>
+                    </article>
+                {% else %}
+                    <div class="g-card p-10 text-center">
+                        <p class="text-base font-bold text-slate-800">No announcements yet</p>
+                        <p class="text-sm text-slate-500 mt-1">Updates and reminders from {{ course.tutor.name }} will appear here.</p>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+{% if is_authorized %}
+<!-- ================= TAB 2: CLASSWORK ================= -->
+<div id="tab-panel-classwork" class="classroom-panel hidden space-y-6">
+    {% if is_owner_or_admin %}
+        <!-- Classroom "+ Create" Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button type="button" onclick="toggleCreatePanel('create-lesson-panel')"
+                        class="inline-flex items-center gap-2 bg-[#0f766e] hover:bg-[#115e59] text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-sm transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    Add Lesson Material
+                </button>
+                <button type="button" onclick="toggleCreatePanel('create-quiz-panel')"
+                        class="inline-flex items-center gap-2 bg-white hover:bg-teal-50 text-[#0f766e] border border-teal-200 px-5 py-2.5 rounded-full text-sm font-bold shadow-xs transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                    </svg>
+                    Create Quiz
+                </button>
+            </div>
+            <span class="text-xs text-slate-500">Allowed uploads: PDF, DOCX, PPTX, JPG, PNG (max {{ max_upload_mb }} MB)</span>
+        </div>
+
+        <!-- Collapsible Create Lesson Form -->
+        <div id="create-lesson-panel" class="hidden g-card p-6 border-t-4 border-t-[#0f766e]">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-slate-800">New Lesson &amp; Study Material</h3>
+                <button type="button" onclick="toggleCreatePanel('create-lesson-panel')" class="text-slate-400 hover:text-slate-700 text-lg">&times;</button>
+            </div>
+            <form method="POST" action="{{ url_for('lessons.create', course_id=course.id) }}" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Lesson Title *</label>
+                    <input type="text" name="title" required placeholder="e.g. Module 2: Entity-Relationship Modeling"
+                           class="w-full border border-slate-300 rounded-lg px-3.5 py-2 text-sm">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Instructions / Lesson Notes</label>
+                    <textarea name="content" rows="2" placeholder="Optional reading notes or activity instructions..."
+                              class="w-full border border-slate-300 rounded-lg px-3.5 py-2 text-sm"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Attachment (PDF, DOCX, PPTX, JPG, PNG)</label>
+                    <input type="file" name="material" accept=".pdf,.docx,.pptx,.jpg,.jpeg,.png"
+                           class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:font-semibold file:bg-teal-50 file:text-[#0f766e]">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">External Video Link</label>
+                    <input type="url" name="video_link" placeholder="https://www.youtube.com/watch?v=..."
+                           class="w-full border border-slate-300 rounded-lg px-3.5 py-2 text-sm">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Live Meeting Link (Zoom / Google Meet)</label>
+                    <input type="url" name="meeting_link" placeholder="https://meet.google.com/..."
+                           class="w-full border border-slate-300 rounded-lg px-3.5 py-2 text-sm">
+                </div>
+                <div class="md:col-span-2 flex justify-end gap-2">
+                    <button type="button" onclick="toggleCreatePanel('create-lesson-panel')" class="px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button>
+                    <button class="bg-[#0f766e] hover:bg-[#115e59] text-white px-5 py-2 rounded-lg text-xs font-bold">Post Lesson</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Collapsible Create Quiz Builder -->
+        <div id="create-quiz-panel" class="hidden g-card p-6 border-t-4 border-t-amber-600">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-slate-800">New Auto-Graded Quiz</h3>
+                <button type="button" onclick="toggleCreatePanel('create-quiz-panel')" class="text-slate-400 hover:text-slate-700 text-lg">&times;</button>
+            </div>
+            <form id="quiz-builder-form" method="POST" action="{{ url_for('quizzes.create', course_id=course.id) }}" class="space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="questions_payload" id="questions-payload">
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Quiz Title *</label>
+                    <input type="text" name="title" required placeholder="e.g. Module 2 Mastery Check"
+                           class="w-full border border-slate-300 rounded-lg px-3.5 py-2 text-sm">
+                </div>
+
+                <div id="questions-container" class="space-y-3"></div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+                    <div class="flex gap-2">
+                        <button type="button" onclick="addQuestionCard('multiple_choice')"
+                                class="text-xs font-bold bg-teal-50 text-[#0f766e] hover:bg-teal-100 px-3 py-1.5 rounded-lg">
+                            + Multiple-Choice Question
+                        </button>
+                        <button type="button" onclick="addQuestionCard('true_false')"
+                                class="text-xs font-bold bg-amber-50 text-amber-800 hover:bg-amber-100 px-3 py-1.5 rounded-lg">
+                            + True/False Question
+                        </button>
+                    </div>
+                    <button type="submit" class="bg-[#0f766e] hover:bg-[#115e59] text-white px-5 py-2 rounded-lg text-xs font-bold">
+                        Assign Quiz
+                    </button>
+                </div>
+            </form>
+        </div>
+    {% endif %}
+
+    <!-- Classwork Section 1: Lessons & Materials -->
+    <section class="space-y-3">
+        <div class="flex items-center justify-between border-b-2 border-[#0f766e] pb-2">
+            <h2 class="text-lg font-extrabold text-[#0f766e]">Lessons &amp; Study Materials</h2>
+            <span class="text-xs font-semibold text-slate-500">{{ course.lessons|length }} item(s)</span>
+        </div>
+
+        {% for lesson in course.lessons %}
+            {% set is_done = lesson.id in completed_lesson_ids %}
+            <div class="g-card overflow-hidden">
+                <button type="button" onclick="document.getElementById('lesson-body-{{ lesson.id }}').classList.toggle('hidden')"
+                        class="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50 transition">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div class="w-10 h-10 rounded-full {{ 'bg-emerald-600 text-white' if is_done else 'bg-[#0f766e] text-white' }} flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-sm font-bold text-slate-800 truncate">{{ lesson.title }}</p>
+                            <p class="text-xs text-slate-500">Posted {{ lesson.created_at.strftime('%b %d, %Y') }}</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 shrink-0">
+                        {% if current_user.role == 'student' %}
+                            {% if is_done %}
+                                <span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">Completed ✓</span>
+                            {% else %}
+                                <span class="text-xs font-semibold text-slate-500">Assigned</span>
+                            {% endif %}
+                        {% endif %}
+                        <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                        </svg>
+                    </div>
+                </button>
+
+                <div id="lesson-body-{{ lesson.id }}" class="px-5 pb-5 pt-3 border-t border-slate-200 bg-slate-50/70 space-y-4">
+                    {% if lesson.content %}
+                        <p class="text-sm text-slate-700 whitespace-pre-line">{{ lesson.content }}</p>
+                    {% endif %}
+
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        {% if lesson.stored_filename %}
+                            <a href="{{ url_for('lessons.download', lesson_id=lesson.id) }}"
+                               class="inline-flex items-center gap-2 bg-white border border-slate-300 hover:border-[#0f766e] px-3.5 py-2 rounded-lg text-xs font-bold text-slate-800 shadow-2xs transition">
+                                Download: {{ lesson.original_filename }}
+                            </a>
+                        {% endif %}
+                        {% if lesson.video_link %}
+                            <a href="{{ lesson.video_link }}" target="_blank" rel="noopener noreferrer"
+                               class="inline-flex items-center gap-2 bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 px-3.5 py-2 rounded-lg text-xs font-bold transition">
+                                Watch Video Lesson &nearr;
+                            </a>
+                        {% endif %}
+                        {% if lesson.meeting_link %}
+                            <a href="{{ lesson.meeting_link }}" target="_blank" rel="noopener noreferrer"
+                               class="inline-flex items-center gap-2 bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 px-3.5 py-2 rounded-lg text-xs font-bold transition">
+                                Join Live Meeting &nearr;
+                            </a>
+                        {% endif %}
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-200 flex items-center justify-between">
+                        {% if current_user.role == 'student' %}
+                            {% if is_done %}
+                                <span class="inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-lg bg-emerald-600 text-white cursor-default select-none">
+                                    ✓ Completed (Recorded)
+                                </span>
+                            {% else %}
+                                <form method="POST" action="{{ url_for('lessons.toggle_complete', lesson_id=lesson.id) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button class="text-xs font-bold px-4 py-2 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white transition shadow-xs">
+                                        Mark as Complete
+                                    </button>
+                                </form>
+                            {% endif %}
+                        {% else %}
+                            <span></span>
+                        {% endif %}
+
+                        {% if is_owner_or_admin %}
+                            <form method="POST" action="{{ url_for('lessons.delete', lesson_id=lesson.id) }}"
+                                  onsubmit="return confirm('Delete this lesson?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <button class="text-xs font-semibold text-rose-600 hover:underline">Delete Lesson</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% else %}
+            <div class="g-card p-6 text-center text-sm text-slate-500">No lessons posted yet.</div>
+        {% endfor %}
+    </section>
+
+    <!-- Classwork Section 2: Quizzes -->
+    <section class="space-y-4">
+        <div class="flex items-center justify-between border-b-2 border-[#0f766e] pb-2">
+            <h2 class="text-lg font-extrabold text-[#0f766e]">Quizzes &amp; Assessments</h2>
+            <span class="text-xs font-semibold text-slate-500">{{ course.quizzes|length }} quiz(zes)</span>
+        </div>
+
+        {% for quiz in course.quizzes %}
+            {% set attempts = student_attempts.get(quiz.id, []) %}
+            {% set latest = attempts[0] if attempts else none %}
+            {% set picked_map = latest.answers_json if latest and latest.answers_json else {} %}
+            <div class="g-card overflow-hidden">
+                <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-3 bg-white">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-10 h-10 rounded-full bg-amber-600 text-white flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-slate-800">{{ quiz.title }}</h3>
+                            <p class="text-xs text-slate-500">{{ quiz.questions|length }} question(s) &bull; Instant Auto-Grading</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-3">
+                        {% if is_owner_or_admin %}
+                            <form method="POST" action="{{ url_for('quizzes.delete', quiz_id=quiz.id) }}"
+                                  onsubmit="return confirm('Delete this quiz?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <button class="text-xs font-semibold text-rose-600 hover:underline">Delete</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- BIG SCORE BANNER + PICKED ANSWERS SUMMARY AFTER SUBMISSION -->
+                {% if current_user.role == 'student' and latest %}
+                    {% set score_pct = ((latest.score / latest.total_questions) * 100)|round|int if latest.total_questions else 0 %}
+                    <div class="px-6 py-5 border-t border-slate-200 {{ 'bg-emerald-50 border-b border-b-emerald-200' if score_pct >= 70 else 'bg-amber-50 border-b border-b-amber-200' }}">
+                        <div class="flex flex-wrap items-center justify-between gap-4">
+                            <div>
+                                <p class="text-xs font-extrabold uppercase tracking-wider {{ 'text-emerald-700' if score_pct >= 70 else 'text-amber-700' }}">
+                                    Submitted Quiz Result
+                                </p>
+                                <p class="text-3xl sm:text-4xl font-extrabold {{ 'text-emerald-900' if score_pct >= 70 else 'text-amber-900' }} mt-1">
+                                    Score: {{ latest.score }} / {{ latest.total_questions }}
+                                    <span class="text-xl sm:text-2xl ml-1">({{ score_pct }}%)</span>
+                                </p>
+                            </div>
+                            <div class="text-right">
+                                <span class="inline-block text-xs font-bold px-3.5 py-1.5 rounded-full {{ 'bg-emerald-600 text-white' if score_pct >= 70 else 'bg-amber-600 text-white' }}">
+                                    {{ 'Passed ✓' if score_pct >= 70 else 'Needs Review' }}
+                                </span>
+                                <p class="text-xs text-slate-600 mt-1.5">Submitted {{ latest.created_at.strftime('%b %d, %Y at %H:%M') }}</p>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+
+                {% if current_user.role == 'student' %}
+                    <form method="POST" action="{{ url_for('quizzes.submit', quiz_id=quiz.id) }}" class="p-5 border-t border-slate-200 bg-slate-50/70 space-y-4">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        {% for q in quiz.questions %}
+                            {% set student_pick = picked_map.get(q.id|string, '') %}
+                            <div class="bg-white p-4 rounded-xl border {{ 'border-emerald-300' if latest and student_pick == q.correct_answer else ('border-rose-300' if latest and student_pick else 'border-slate-200') }}">
+                                <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+                                    <p class="text-sm font-bold text-slate-800">{{ loop.index }}. {{ q.question_text }}</p>
+                                    {% if latest %}
+                                        {% if student_pick == q.correct_answer %}
+                                            <span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full shrink-0">
+                                                ✓ Your Answer: {{ student_pick }} (Correct)
+                                            </span>
+                                        {% else %}
+                                            <span class="text-xs font-bold bg-rose-100 text-rose-800 px-2.5 py-1 rounded-full shrink-0">
+                                                ✗ Your Answer: {{ student_pick or 'No answer' }} &bull; Correct: {{ q.correct_answer }}
+                                            </span>
+                                        {% endif %}
+                                    {% endif %}
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    {% for opt in q.options_json %}
+                                        {% set is_picked = (student_pick == opt) %}
+                                        {% set is_right_opt = (opt == q.correct_answer) %}
+                                        <label class="flex items-center justify-between gap-2 text-xs font-medium px-3.5 py-2.5 rounded-lg border cursor-pointer transition
+                                            {% if latest and is_picked and is_right_opt %}
+                                                bg-emerald-50 border-emerald-500 text-emerald-950 font-bold
+                                            {% elif latest and is_picked and not is_right_opt %}
+                                                bg-rose-50 border-rose-500 text-rose-950 font-bold
+                                            {% elif latest and is_right_opt %}
+                                                bg-emerald-50/50 border-emerald-300 text-emerald-900
+                                            {% else %}
+                                                bg-white border-slate-200 text-slate-700 hover:bg-teal-50/40
+                                            {% endif %}">
+                                            <span class="flex items-center gap-2">
+                                                <input type="radio" name="answer_{{ q.id }}" value="{{ opt }}" required
+                                                       {{ 'checked' if is_picked }} class="accent-[#0f766e]">
+                                                <span>{{ opt }}</span>
+                                            </span>
+                                            {% if latest and is_picked %}
+                                                <span class="text-[11px] font-extrabold uppercase {{ 'text-emerald-700' if is_right_opt else 'text-rose-700' }}">
+                                                    {{ 'Picked ✓' if is_right_opt else 'Picked ✗' }}
+                                                </span>
+                                            {% endif %}
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                        <div class="flex justify-end">
+                            <button class="bg-[#0f766e] hover:bg-[#115e59] text-white px-6 py-2.5 rounded-xl text-sm font-bold shadow-xs">
+                                {{ 'Retake & Re-Submit Quiz' if latest else 'Submit Quiz' }}
+                            </button>
+                        </div>
+                    </form>
+                {% else %}
+                    <div class="p-5 border-t border-slate-200 bg-slate-50/70 space-y-2">
+                        {% for q in quiz.questions %}
+                            <div class="text-xs text-slate-700 bg-white px-3.5 py-2.5 rounded-lg border border-slate-200 flex items-center justify-between gap-2">
+                                <span><strong>Q{{ loop.index }}:</strong> {{ q.question_text }}</span>
+                                <span class="text-emerald-700 font-bold shrink-0">Key: {{ q.correct_answer }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        {% else %}
+            <div class="g-card p-6 text-center text-sm text-slate-500">No quizzes created yet.</div>
+        {% endfor %}
+    </section>
+</div>
+
+<!-- ================= TAB 3: PEOPLE & STUDENT PROGRESS ================= -->
+<div id="tab-panel-people" class="classroom-panel hidden space-y-8">
+    <!-- Teachers Section -->
+    <section>
+        <div class="border-b-2 border-[#0f766e] pb-2.5 mb-4">
+            <h2 class="text-xl font-extrabold text-[#0f766e]">Teachers</h2>
+        </div>
+        <div class="flex items-center gap-3.5 px-2 py-2">
+            <div class="w-10 h-10 rounded-full {{ dot_colors[theme_idx] }} text-white font-bold flex items-center justify-center">
+                {{ course.tutor.name[0]|upper }}
+            </div>
+            <div>
+                <p class="text-sm font-bold text-slate-800">{{ course.tutor.name }}</p>
+                <p class="text-xs text-slate-500">{{ course.tutor.email }}</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tutor-Only Pending Enrollment Requests -->
+    {% if is_owner_or_admin and pending_enrollments %}
+        <section class="g-card p-5 border-l-4 border-l-amber-500">
+            <h3 class="text-sm font-extrabold text-slate-800 mb-3">Pending Enrollment Requests ({{ pending_enrollments|length }})</h3>
+            <div class="divide-y divide-slate-200">
+                {% for enr in pending_enrollments %}
+                    <div class="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-9 h-9 rounded-full bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center">
+                                {{ enr.student.name[0]|upper }}
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-slate-800">{{ enr.student.name }}</p>
+                                <p class="text-xs text-slate-500">{{ enr.student.email }}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <form method="POST" action="{{ url_for('enrollments.update_status', enrollment_id=enr.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="status" value="approved">
+                                <button class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold">Approve</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('enrollments.update_status', enrollment_id=enr.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="status" value="rejected">
+                                <button class="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold">Reject</button>
+                            </form>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    <!-- Students & Detailed Progress Roster -->
+    <section>
+        <div class="flex items-center justify-between border-b-2 border-[#0f766e] pb-2.5 mb-4">
+            <h2 class="text-xl font-extrabold text-[#0f766e]">
+                {{ 'Classmates & Student Progress' if is_owner_or_admin else 'Classmates' }}
+            </h2>
+            <span class="text-xs font-bold text-[#0f766e]">
+                {% if is_owner_or_admin %}
+                    {{ student_progress_list|length }} student(s) &bull; Class Avg: {{ class_avg_progress }}%
+                {% else %}
+                    {{ course.enrollments|selectattr('status', 'equalto', 'approved')|list|length }} student(s)
+                {% endif %}
+            </span>
+        </div>
+
+        {% if is_owner_or_admin %}
+            <div class="space-y-4">
+                {% for row in student_progress_list %}
+                    <div class="g-card p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-4">
+                            <div class="flex items-center gap-3.5">
+                                <div class="w-11 h-11 rounded-full bg-teal-100 text-[#0f766e] font-extrabold text-base flex items-center justify-center">
+                                    {{ row.student.name[0]|upper }}
+                                </div>
+                                <div>
+                                    <p class="text-base font-extrabold text-slate-800">{{ row.student.name }}</p>
+                                    <p class="text-xs text-slate-500">{{ row.student.email }}</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-4">
+                                <div class="w-44">
+                                    <div class="flex justify-between text-xs font-bold mb-1">
+                                        <span class="text-slate-600">{{ row.completed_count }}/{{ row.total_lessons }} lessons</span>
+                                        <span class="text-[#0f766e]">{{ row.percentage }}%</span>
+                                    </div>
+                                    <div class="w-full bg-slate-200 rounded-full h-2.5">
+                                        <div class="bg-[#0f766e] h-2.5 rounded-full" style="width: {{ row.percentage }}%"></div>
+                                    </div>
+                                </div>
+
+                                {% if row.avg_quiz is not none %}
+                                    <div class="text-right bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl">
+                                        <p class="text-[10px] font-bold uppercase text-amber-700">Quiz Avg</p>
+                                        <p class="text-sm font-extrabold text-amber-900">{{ row.avg_quiz }}%</p>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <!-- Lesson-by-Lesson Completion Breakdown for Teacher -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-slate-200 text-xs">
+                            <div>
+                                <p class="font-bold text-emerald-700 mb-1.5">Completed Lessons ({{ row.completed_lessons|length }})</p>
+                                <div class="flex flex-wrap gap-1.5">
+                                    {% for title in row.completed_lessons %}
+                                        <span class="bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-md font-semibold">
+                                            ✓ {{ title }}
+                                        </span>
+                                    {% else %}
+                                        <span class="text-slate-400">None completed yet</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div>
+                                <p class="font-bold text-slate-600 mb-1.5">Remaining Lessons ({{ row.pending_lessons|length }})</p>
+                                <div class="flex flex-wrap gap-1.5">
+                                    {% for title in row.pending_lessons %}
+                                        <span class="bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1 rounded-md">
+                                            {{ title }}
+                                        </span>
+                                    {% else %}
+                                        <span class="text-emerald-700 font-semibold">All lessons completed!</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Student Quiz Scores Breakdown -->
+                        {% if row.attempts %}
+                            <div class="pt-3 border-t border-slate-200">
+                                <p class="text-xs font-bold text-slate-700 mb-2">Quiz Attempts &amp; Scores</p>
+                                <div class="flex flex-wrap gap-2">
+                                    {% for att in row.attempts %}
+                                        {% set apct = ((att.score / att.total_questions) * 100)|round|int if att.total_questions else 0 %}
+                                        <span class="text-xs font-bold px-3 py-1.5 rounded-lg border {{ 'bg-emerald-50 text-emerald-900 border-emerald-200' if apct >= 70 else 'bg-amber-50 text-amber-900 border-amber-200' }}">
+                                            {{ att.quiz.title }}: {{ att.score }}/{{ att.total_questions }} ({{ apct }}%)
+                                        </span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <p class="px-2 py-4 text-sm text-slate-500">No students enrolled yet.</p>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="divide-y divide-slate-200">
+                {% for enr in course.enrollments if enr.status == 'approved' %}
+                    <div class="py-3 px-2 flex items-center gap-3.5">
+                        <div class="w-9 h-9 rounded-full bg-teal-100 text-[#0f766e] font-bold text-sm flex items-center justify-center">
+                            {{ enr.student.name[0]|upper }}
+                        </div>
+                        <span class="text-sm font-semibold text-slate-800">{{ enr.student.name }}</span>
+                    </div>
+                {% else %}
+                    <p class="px-2 py-4 text-sm text-slate-500">No classmates enrolled yet.</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </section>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function switchClassroomTab(tabName) {
+        document.querySelectorAll('.classroom-panel').forEach(p => p.classList.add('hidden'));
+        const activePanel = document.getElementById('tab-panel-' + tabName);
+        if (activePanel) activePanel.classList.remove('hidden');
+
+        document.querySelectorAll('.classroom-tab').forEach(btn => {
+            if (btn.dataset.tabBtn === tabName) {
+                btn.classList.add('border-[#0f766e]', 'text-[#0f766e]');
+                btn.classList.remove('border-transparent', 'text-slate-600');
+            } else {
+                btn.classList.remove('border-[#0f766e]', 'text-[#0f766e]');
+                btn.classList.add('border-transparent', 'text-slate-600');
+            }
+        });
+        try { localStorage.setItem('tutorlink_tab_{{ course.id }}', tabName); } catch (e) {}
+    }
+
+    function toggleCreatePanel(panelId) {
+        ['create-lesson-panel', 'create-quiz-panel'].forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (id === panelId) el.classList.toggle('hidden');
+            else el.classList.add('hidden');
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        try {
+            const saved = localStorage.getItem('tutorlink_tab_{{ course.id }}');
+            if (saved && document.getElementById('tab-panel-' + saved)) {
+                switchClassroomTab(saved);
+            }
+        } catch (e) {}
+    });
+
+    const container = document.getElementById('questions-container');
+    if (container) {
+        function addQuestionCard(type) {
+            const card = document.createElement('div');
+            card.className = 'p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3 question-card';
+            card.dataset.qtype = type;
+
+            const isTF = type === 'true_false';
+            card.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-[#0f766e]">
+                        ${isTF ? 'True / False Question' : 'Multiple-Choice Question'}
+                    </span>
+                    <button type="button" onclick="this.closest('.question-card').remove()" class="text-xs text-rose-600 hover:underline">Remove</button>
+                </div>
+                <input type="text" class="q-text w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white" placeholder="Enter question prompt..." required>
+                ${isTF ? `
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Correct Answer</label>
+                        <select class="q-correct border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                            <option value="True">True</option>
+                            <option value="False">False</option>
+                        </select>
+                    </div>
+                ` : `
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input type="text" class="q-opt border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white" placeholder="Option A" required>
+                        <input type="text" class="q-opt border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white" placeholder="Option B" required>
+                        <input type="text" class="q-opt border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white" placeholder="Option C (optional)">
+                        <input type="text" class="q-opt border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white" placeholder="Option D (optional)">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Correct Answer (must match one option above)</label>
+                        <input type="text" class="q-correct w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white" placeholder="Exact text of correct option" required>
+                    </div>
+                `}
+            `;
+            container.appendChild(card);
+        }
+
+        addQuestionCard('multiple_choice');
+
+        document.getElementById('quiz-builder-form').addEventListener('submit', function(e) {
+            const cards = document.querySelectorAll('.question-card');
+            if (!cards.length) {
+                e.preventDefault();
+                alert('Please add at least one question.');
+                return;
+            }
+            const payload = [];
+            cards.forEach(card => {
+                const type = card.dataset.qtype;
+                const question_text = card.querySelector('.q-text').value.trim();
+                const correct_answer = card.querySelector('.q-correct').value.trim();
+                const options = type === 'true_false'
+                    ? ['True', 'False']
+                    : Array.from(card.querySelectorAll('.q-opt')).map(i => i.value.trim()).filter(Boolean);
+                payload.push({ type, question_text, options, correct_answer });
+            });
+            document.getElementById('questions-payload').value = JSON.stringify(payload);
+        });
+    }
+</script>
+{% endblock %}

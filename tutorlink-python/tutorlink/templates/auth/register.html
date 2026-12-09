@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Register — TutorLink{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto mt-8 bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
+    <h1 class="text-2xl font-bold text-slate-900">Create an Account</h1>
+    <p class="text-sm text-slate-500 mt-1">Register as a Student or Tutor on TutorLink.</p>
+
+    <form method="POST" action="{{ url_for('auth.register') }}" class="mt-6 space-y-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Full Name</label>
+            <input type="text" name="name" value="{{ form_data.get('name', '') }}" required
+                   class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Email Address</label>
+            <input type="email" name="email" value="{{ form_data.get('email', '') }}" required
+                   class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Register As</label>
+            <select name="role" required class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                <option value="student" {{ 'selected' if form_data.get('role') == 'student' }}>Student (Instant Access)</option>
+                <option value="tutor" {{ 'selected' if form_data.get('role') == 'tutor' }}>Tutor (Requires Admin Approval)</option>
+            </select>
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Password (min 8 characters)</label>
+            <input type="password" name="password" required minlength="8"
+                   class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Confirm Password</label>
+            <input type="password" name="password_confirmation" required minlength="8"
+                   class="w-full border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+        </div>
+
+        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-lg font-semibold text-sm transition">
+            Create Account
+        </button>
+    </form>
+
+    <p class="mt-6 text-center text-sm text-slate-600">
+        Already have an account? <a href="{{ url_for('auth.login') }}" class="text-indigo-600 font-semibold hover:underline">Sign in</a>
+    </p>
+</div>
+{% endblock %}

@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard — TutorLink{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Administrator Dashboard</h1>
+        <p class="text-sm text-slate-500">Approve tutor registrations, manage categories, oversee accounts, and export Excel reports.</p>
+    </div>
+    <a href="{{ url_for('admin.export_report') }}" class="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition">
+        Export Excel Report (.xlsx)
+    </a>
+</div>
+
+<div class="grid grid-cols-2 md:grid-cols-6 gap-4 mb-8">
+    {% for label, val in [
+        ('Total Users', stats.users),
+        ('Approved Tutors', stats.tutors),
+        ('Pending Tutors', stats.pending_tutors),
+        ('Students', stats.students),
+        ('Courses', stats.courses),
+        ('Enrollments', stats.enrollments)
+    ] %}
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-xs font-medium text-slate-500">{{ label }}</p>
+            <p class="text-2xl font-bold text-slate-900 mt-1">{{ val }}</p>
+        </div>
+    {% endfor %}
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+        <h2 class="text-lg font-bold text-slate-900 mb-4">Pending Tutor Registrations ({{ pending_tutors|length }})</h2>
+        <div class="space-y-3">
+            {% for tutor in pending_tutors %}
+                <div class="p-3.5 rounded-xl border border-amber-200 bg-amber-50/40 flex items-center justify-between gap-3">
+                    <div>
+                        <p class="font-semibold text-sm text-slate-900">{{ tutor.name }}</p>
+                        <p class="text-xs text-slate-500">{{ tutor.email }}</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <form method="POST" action="{{ url_for('admin.update_tutor_status', user_id=tutor.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="status" value="approved">
+                            <button class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Approve</button>
+                        </form>
+                        <form method="POST" action="{{ url_for('admin.update_tutor_status', user_id=tutor.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <input type="hidden" name="status" value="rejected">
+                            <button class="bg-rose-500 hover:bg-rose-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Reject</button>
+                        </form>
+                    </div>
+                </div>
+            {% else %}
+                <p class="text-sm text-slate-500">All tutor applications have been reviewed.</p>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+        <h2 class="text-lg font-bold text-slate-900 mb-4">Course Categories</h2>
+        <form method="POST" action="{{ url_for('admin.create_category') }}" class="flex gap-2 mb-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="text" name="name" required placeholder="New category name..." class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <button class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Add</button>
+        </form>
+
+        <div class="divide-y divide-slate-100">
+            {% for cat in categories %}
+                <div class="py-2.5 flex items-center justify-between text-sm">
+                    <span><strong>{{ cat.name }}</strong> <span class="text-xs text-slate-400">({{ cat.courses|length }} courses)</span></span>
+                    <form method="POST" action="{{ url_for('admin.delete_category', category_id=cat.id) }}" onsubmit="return confirm('Delete this category and its courses?')">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button class="text-xs text-rose-600 hover:underline">Delete</button>
+                    </form>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+
+<section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="p-6 border-b border-slate-100">
+        <h2 class="text-lg font-bold text-slate-900">All Registered Users</h2>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                <tr>
+                    <th class="px-6 py-3">Name</th>
+                    <th class="px-6 py-3">Email</th>
+                    <th class="px-6 py-3">Role</th>
+                    <th class="px-6 py-3">Status</th>
+                    <th class="px-6 py-3 text-right">Action</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for u in users %}
+                    <tr>
+                        <td class="px-6 py-3 font-medium text-slate-900">{{ u.name }}</td>
+                        <td class="px-6 py-3 text-slate-600">{{ u.email }}</td>
+                        <td class="px-6 py-3 capitalize">{{ u.role }}</td>
+                        <td class="px-6 py-3">
+                            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full {{ 'bg-emerald-100 text-emerald-700' if u.status == 'approved' else ('bg-amber-100 text-amber-700' if u.status == 'pending' else 'bg-rose-100 text-rose-700') }}">
+                                {{ u.status|capitalize }}
+                            </span>
+                        </td>
+                        <td class="px-6 py-3 text-right">
+                            {% if u.id != current_user.id %}
+                                <form method="POST" action="{{ url_for('admin.delete_user', user_id=u.id) }}" onsubmit="return confirm('Delete user {{ u.name }}?')">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button class="text-xs font-semibold text-rose-600 hover:underline">Delete</button>
+                                </form>
+                            {% else %}
+                                <span class="text-xs text-slate-400">Current Admin</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
